@@ -1,0 +1,13 @@
+alter table public.profiles add column if not exists email text;
+update public.profiles p set email=u.email from auth.users u where u.id=p.id and p.email is distinct from u.email;
+create unique index if not exists profiles_email_lower_idx on public.profiles(lower(email)) where email is not null;
+create or replace function public.handle_new_portal_user() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+ insert into public.profiles(id,full_name,email) values(new.id,coalesce(new.raw_user_meta_data->>'full_name',''),new.email)
+ on conflict(id) do update set email=excluded.email;
+ return new;
+end; $$;
+create or replace function public.sync_portal_profile_email() returns trigger language plpgsql security definer set search_path=public as $$
+begin update public.profiles set email=new.email,updated_at=now() where id=new.id; return new; end; $$;
+drop trigger if exists on_auth_user_email_updated_portal on auth.users;
+create trigger on_auth_user_email_updated_portal after update of email on auth.users for each row when(old.email is distinct from new.email) execute procedure public.sync_portal_profile_email();
