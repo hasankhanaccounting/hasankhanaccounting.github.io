@@ -24,3 +24,9 @@ insert into public.profiles (id, full_name, email)
 select u.id, coalesce(u.raw_user_meta_data->>'full_name',''), u.email
 from auth.users u
 on conflict (id) do nothing;
+
+
+-- Allow clients to delete only their own document records.
+drop policy if exists "Documents: client delete own" on public.client_documents;
+create policy "Documents: client delete own" on public.client_documents
+  for delete to authenticated using (client_id = auth.uid());
