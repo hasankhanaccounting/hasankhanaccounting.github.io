@@ -47,6 +47,8 @@
     .nav-links a { color: #d4dbe0; text-decoration: none; font-size: .83rem; font-weight: 600; transition: color .2s ease; }
     .nav-links a:hover { color: var(--accent); }
     .nav-links .nav-cta { padding: 10px 15px; color: var(--dark); background: var(--accent); border-radius: 999px; }
+    .nav-links .portal-link { padding: 9px 13px; color: var(--accent); border: 1px solid rgba(217,192,137,.65); border-radius: 999px; white-space: nowrap; }
+    .nav-links .portal-link:hover { color: var(--dark); background: var(--accent); border-color: var(--accent); }
     .nav-links .nav-cta:hover { color: var(--dark); background: #e4d3ad; }
     .nav-menu { display: none; }
 
@@ -235,7 +237,7 @@
         <a href="#projects">Projects</a>
         <a href="#accounting">Tax insights</a>
         <a href="#interests">Interests</a>
-        <a href="portal.html">Client Portal</a>
+        <a class="portal-link" href="portal.html">Client Portal ↗</a>
         <a class="nav-cta" href="#contact">Say hello <span aria-hidden="true">↗</span></a>
       </nav>
       <details class="nav-menu">
@@ -246,7 +248,7 @@
           <a href="#projects">Projects</a>
           <a href="#accounting">Tax insights</a>
           <a href="#interests">Interests</a>
-            <a href="portal.html">Client Portal</a>
+            <a class="portal-link" href="portal.html">Client Portal ↗</a>
             <a class="nav-cta" href="#contact">Say hello <span aria-hidden="true">↗</span></a>
         </nav>
       </details>
