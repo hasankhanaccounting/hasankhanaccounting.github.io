@@ -1,6 +1,32 @@
 (function(){
 const $=id=>document.getElementById(id), sb=window.supabase&&window.supabase.createClient(window.PORTAL_SUPABASE_URL,window.PORTAL_SUPABASE_PUBLISHABLE_KEY);
 let user=null,profile=null,clientRows=[];
+let idleTimer=null,countdownTimer=null,idleDialog=null,idleDeadline=0;
+const IDLE_LIMIT=10*60*1000, PROMPT_LIMIT=30;
+function clearIdleTimers(){clearTimeout(idleTimer);clearInterval(countdownTimer);idleTimer=null;countdownTimer=null}
+function removeIdleDialog(){if(idleDialog){idleDialog.remove();idleDialog=null}}
+function endPortalSession(){clearIdleTimers();removeIdleDialog();sessionStorage.removeItem("portal-active-tab");user=null;profile=null;sb.auth.signOut({scope:"local"}).finally(()=>location.reload())}
+function scheduleIdlePrompt(){
+clearIdleTimers();removeIdleDialog();if(!user)return;
+idleTimer=setTimeout(showIdlePrompt,IDLE_LIMIT);
+}
+function showIdlePrompt(){
+if(!user)return;
+clearIdleTimers();
+const shade=document.createElement("div");shade.id="portal-idle-overlay";
+shade.innerHTML='<section role="alertdialog" aria-modal="true" aria-labelledby="idle-title"><h2 id="idle-title">Are you still here?</h2><p>You have been inactive for 10 minutes. For your security, you will be signed out in <strong id="idle-countdown">30</strong> seconds.</p><div><button type="button" id="idle-yes">Yes, keep me signed in</button><button type="button" id="idle-no">Sign out</button></div></section>';
+const style=document.createElement("style");style.id="portal-idle-style";style.textContent='#portal-idle-overlay{position:fixed;inset:0;z-index:99999;background:rgba(5,12,25,.78);display:grid;place-items:center;padding:20px}#portal-idle-overlay section{width:min(440px,100%);background:#fff;color:#172033;border-radius:14px;padding:28px;box-shadow:0 20px 70px #0008;font-family:inherit}#portal-idle-overlay h2{margin:0 0 12px}#portal-idle-overlay p{line-height:1.5}#portal-idle-overlay section div{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}#portal-idle-overlay button{padding:12px 16px;border:0;border-radius:8px;cursor:pointer;font:inherit;background:#142b4a;color:#fff}#portal-idle-overlay #idle-no{background:#a83232}';
+document.head.appendChild(style);document.body.appendChild(shade);idleDialog=shade;
+let remaining=PROMPT_LIMIT;const count=shade.querySelector("#idle-countdown");
+shade.querySelector("#idle-yes").onclick=()=>{clearIdleTimers();removeIdleDialog();document.getElementById("portal-idle-style")?.remove();scheduleIdlePrompt()};
+shade.querySelector("#idle-no").onclick=endPortalSession;
+countdownTimer=setInterval(()=>{remaining--;count.textContent=String(Math.max(0,remaining));if(remaining<=0)endPortalSession()},1000);
+}
+function registerPortalActivity(){
+const activity=()=>{if(!user||idleDialog)return;scheduleIdlePrompt()};
+["pointermove","pointerdown","keydown","scroll","touchstart","click"].forEach(type=>document.addEventListener(type,activity,{passive:true}));
+}
+registerPortalActivity();
 const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const nice=s=>String(s||"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
 const day=s=>s?new Date(s).toLocaleDateString():"—";
@@ -8,7 +34,7 @@ function toast(s){$("toast").textContent=s;$("toast").classList.remove("hidden")
 function authmsg(s){$("auth-message").textContent=s;$("auth-message").classList.remove("hidden")}
 function tab(signup){$("login").classList.toggle("hidden",signup);$("signup").classList.toggle("hidden",!signup);$("recovery").classList.add("hidden");$("tab-login").classList.toggle("active",!signup);$("tab-signup").classList.toggle("active",signup);$("auth-message").classList.add("hidden")}
 async function start(u){
-sessionStorage.setItem("portal-active-tab","1");user=u;const q=await sb.from("profiles").select("*").eq("id",u.id).single();if(q.error||!q.data){console.error("Portal profile lookup failed:",q.error);toast("Profile lookup failed: "+(q.error?.message||"No profile row returned")+" (code: "+(q.error?.code||"none")+")");return}profile=q.data;
+sessionStorage.setItem("portal-active-tab","1");user=u;scheduleIdlePrompt();const q=await sb.from("profiles").select("*").eq("id",u.id).single();if(q.error||!q.data){console.error("Portal profile lookup failed:",q.error);toast("Profile lookup failed: "+(q.error?.message||"No profile row returned")+" (code: "+(q.error?.code||"none")+")");return}profile=q.data;
 $("auth").classList.add("hidden");$("workspace").classList.remove("hidden");$("signout").classList.remove("hidden");
 $("welcome").textContent="Welcome"+(profile.full_name?", "+profile.full_name.split(" ")[0]:"");const admin=profile.role==="admin";
 $("role").textContent=admin?"ADMINISTRATOR WORKSPACE":"CLIENT PORTAL";$("subtitle").textContent=admin?"Manage client records, documents, and return progress.":"Your documents and updates, together.";
@@ -34,7 +60,7 @@ $("login").onsubmit=async e=>{e.preventDefault();sessionStorage.setItem("portal-
 $("signup").onsubmit=async e=>{e.preventDefault();const x=await sb.auth.signUp({email:$("signup-email").value.trim(),password:$("signup-password").value,options:{data:{full_name:$("signup-name").value.trim()},emailRedirectTo:location.origin+location.pathname}});authmsg(x.error?x.error.message:"Account created. Check your inbox and verify your email before signing in.")};
 $("forgot").onclick=async()=>{const email=$("login-email").value.trim();if(!email)return authmsg("Enter your email address first.");const x=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});authmsg(x.error?x.error.message:"If the account exists, a password-reset email has been sent. Open it to choose a new password.")};
 $("recovery").onsubmit=async e=>{e.preventDefault();const a=$("new-password").value,b=$("confirm-password").value;if(a.length<10)return authmsg("Use at least 10 characters.");if(a!==b)return authmsg("The passwords do not match.");const x=await sb.auth.updateUser({password:a});if(x.error)return authmsg(x.error.message);await sb.auth.signOut();$("recovery").classList.add("hidden");$("login").classList.remove("hidden");$("tab-login").classList.add("active");$("auth-message").textContent="Password updated. Sign in with your new password.";$("auth-message").classList.remove("hidden")};
-$("signout").onclick=async()=>{sessionStorage.removeItem("portal-active-tab");await sb.auth.signOut({scope:"local"});location.reload()};
+$("signout").onclick=async()=>{clearIdleTimers();removeIdleDialog();document.getElementById("portal-idle-style")?.remove();sessionStorage.removeItem("portal-active-tab");await sb.auth.signOut({scope:"local"});location.reload()};
 $("upload").onsubmit=async e=>{e.preventDefault();const f=$("file").files[0];if(!f)return;if(f.size>25*1024*1024)return toast("File exceeds 25 MB.");const path=user.id+"/"+crypto.randomUUID()+"-"+f.name.replace(/[^a-zA-Z0-9._-]/g,"_");const up=await sb.storage.from("client-documents").upload(path,f,{contentType:f.type||"application/octet-stream"});if(up.error)return toast(up.error.message);const ins=await sb.from("client_documents").insert({client_id:user.id,file_name:f.name,storage_path:path,document_category:$("category").value,notes:$("file-note").value.trim()}).select("id").single();if(ins.error){await sb.storage.from("client-documents").remove([path]);return toast(ins.error.message)}e.target.reset();toast("Document uploaded. Sending your accountant a notification…");const notice=await sb.functions.invoke("notify-document-upload",{body:{document_id:ins.data.id}});if(notice.error){console.error("Upload notification failed:",notice.error);toast("Upload succeeded, but the email notification could not be sent. Your document is safely stored.")}else{toast("Document uploaded. Your accountant has been notified.")}await loadClient()};
 
 $("client-docs").onclick=async e=>{
