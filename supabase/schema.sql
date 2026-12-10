@@ -125,6 +125,10 @@ create policy "Documents: admin manage" on public.client_documents
   for all to authenticated using (public.is_portal_admin())
   with check (public.is_portal_admin());
 
+drop policy if exists "Documents: client delete own" on public.client_documents;
+create policy "Documents: client delete own" on public.client_documents
+  for delete to authenticated using (client_id = auth.uid());
+
 -- Returns: clients can view their own progress; admins manage all.
 drop policy if exists "Returns: client read own or admin" on public.tax_returns;
 create policy "Returns: client read own or admin" on public.tax_returns
