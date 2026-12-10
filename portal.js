@@ -8,7 +8,7 @@ function toast(s){$("toast").textContent=s;$("toast").classList.remove("hidden")
 function authmsg(s){$("auth-message").textContent=s;$("auth-message").classList.remove("hidden")}
 function tab(signup){$("login").classList.toggle("hidden",signup);$("signup").classList.toggle("hidden",!signup);$("tab-login").classList.toggle("active",!signup);$("tab-signup").classList.toggle("active",signup);$("auth-message").classList.add("hidden")}
 async function start(u){
-user=u;const q=await sb.from("profiles").select("*").eq("id",u.id).single();if(q.error||!q.data){toast("Profile is not ready. Refresh and try again.");return}profile=q.data;
+user=u;const q=await sb.from("profiles").select("*").eq("id",u.id).single();if(q.error||!q.data){console.error("Portal profile lookup failed:",q.error);toast("Profile lookup failed: "+(q.error?.message||"No profile row returned")+" (code: "+(q.error?.code||"none")+")");return}profile=q.data;
 $("auth").classList.add("hidden");$("workspace").classList.remove("hidden");$("signout").classList.remove("hidden");
 $("welcome").textContent="Welcome"+(profile.full_name?", "+profile.full_name.split(" ")[0]:"");const admin=profile.role==="admin";
 $("role").textContent=admin?"ADMINISTRATOR WORKSPACE":"CLIENT PORTAL";$("subtitle").textContent=admin?"Manage client records, documents, and return progress.":"Your documents and updates, together.";
