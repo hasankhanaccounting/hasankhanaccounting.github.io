@@ -11,3 +11,16 @@ create or replace function public.sync_portal_profile_email() returns trigger la
 begin update public.profiles set email=new.email,updated_at=now() where id=new.id; return new; end; $$;
 drop trigger if exists on_auth_user_email_updated_portal on auth.users;
 create trigger on_auth_user_email_updated_portal after update of email on auth.users for each row when(old.email is distinct from new.email) execute procedure public.sync_portal_profile_email();
+
+-- Ensure every newly registered auth user receives a client profile.
+-- Existing administrator profiles are preserved by ON CONFLICT DO NOTHING.
+drop trigger if exists on_auth_user_created_portal on auth.users;
+create trigger on_auth_user_created_portal
+after insert on auth.users
+for each row execute procedure public.handle_new_portal_user();
+
+-- Backfill profiles for accounts created before the trigger was installed.
+insert into public.profiles (id, full_name, email)
+select u.id, coalesce(u.raw_user_meta_data->>'full_name',''), u.email
+from auth.users u
+on conflict (id) do nothing;
