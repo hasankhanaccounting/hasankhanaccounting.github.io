@@ -1,5 +1,5 @@
 (function(){
-const $=id=>document.getElementById(id), sb=window.supabase&&window.supabase.createClient(window.PORTAL_SUPABASE_URL,window.PORTAL_SUPABASE_PUBLISHABLE_KEY,{auth:{flowType:"implicit",detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
+const $=id=>document.getElementById(id), sb=window.supabase&&window.supabase.createClient(window.PORTAL_SUPABASE_URL,window.PORTAL_SUPABASE_PUBLISHABLE_KEY,{auth:{flowType:"implicit",detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}});
 let user=null,profile=null,clientRows=[];
 let idleTimer=null,countdownTimer=null,idleDialog=null,idleDeadline=0;
 const IDLE_LIMIT=10*60*1000, PROMPT_LIMIT=30;
