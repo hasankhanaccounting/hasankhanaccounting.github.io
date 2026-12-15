@@ -1,5 +1,5 @@
 (function(){
-const $=id=>document.getElementById(id), sb=window.supabase&&window.supabase.createClient(window.PORTAL_SUPABASE_URL,window.PORTAL_SUPABASE_PUBLISHABLE_KEY);
+const $=id=>document.getElementById(id), sb=window.supabase&&window.supabase.createClient(window.PORTAL_SUPABASE_URL,window.PORTAL_SUPABASE_PUBLISHABLE_KEY,{auth:{flowType:"pkce",detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
 let user=null,profile=null,clientRows=[];
 let idleTimer=null,countdownTimer=null,idleDialog=null,idleDeadline=0;
 const IDLE_LIMIT=10*60*1000, PROMPT_LIMIT=30;
@@ -73,9 +73,50 @@ $("documents").onchange=async e=>{const id=e.target.dataset.doc;if(!id)return;co
 $("documents").onclick=async e=>{const id=e.target.dataset.file;if(!id)return;const x=await sb.from("client_documents").select("storage_path,file_name").eq("id",id).single();if(x.error)return toast(x.error.message);const s=await sb.storage.from("client-documents").createSignedUrl(x.data.storage_path,60);if(s.error)return toast(s.error.message);const a=document.createElement("a");a.href=s.data.signedUrl;a.download=x.data.file_name;a.target="_blank";a.rel="noopener";a.click()};
 $("returns").onchange=async e=>{const id=e.target.dataset.return;if(!id)return;const x=await sb.from("tax_returns").update({status:e.target.value,updated_at:new Date().toISOString()}).eq("id",id);toast(x.error?x.error.message:"Return status updated.")};
 if(!sb){$("auth").innerHTML="<p>Portal configuration is missing. Contact the site administrator.</p>";return}
-function showRecovery(){ $("auth").classList.remove("hidden");$("workspace").classList.add("hidden");$("login").classList.add("hidden");$("signup").classList.add("hidden");$("recovery").classList.remove("hidden");$("tab-login").classList.remove("active");$("tab-signup").classList.remove("active");authmsg("Choose a new password for your account.");}
-const recoveryLink=()=>location.hash.includes("type=recovery")||new URLSearchParams(location.search).has("code");
+function showRecovery(){ $("auth").classList.remove("hidden");$("workspace").classList.add("hidden");$("login").classList.add("hidden");$("signup").classList.add("hidden");$("recovery").classList.remove("hidden");$("tab-login").classList.remove("active");$("tab-signup").classList.remove("active");$("auth-message").classList.add("hidden");}
 const activeTabKey="portal-active-tab";
-sb.auth.onAuthStateChange((event,session)=>{if(event==="PASSWORD_RECOVERY"||recoveryLink()){showRecovery();return}if(session?.user&&!user&&sessionStorage.getItem(activeTabKey)==="1")start(session.user)});
-sb.auth.getSession().then(async x=>{if(recoveryLink()){showRecovery();return}if(x.data.session?.user){if(sessionStorage.getItem(activeTabKey)==="1"){if(!user)start(x.data.session.user)}else{await sb.auth.signOut({scope:"local"});user=null;profile=null}}});
+let recoveryScreenShown=false;
+function displayRecovery(){if(recoveryScreenShown)return;recoveryScreenShown=true;showRecovery();}
+// Resolve recovery credentials before displaying the password form. A visible form alone
+// is not proof that Supabase has authenticated the recovery request.
+async function initializeRecovery(){
+ const url=new URL(location.href), hash=new URLSearchParams(url.hash.replace(/^#/,""));
+ const tokenHash=url.searchParams.get("token_hash"), code=url.searchParams.get("code");
+ const recoveryRequested=!!(tokenHash||code||hash.get("type")==="recovery"||(hash.get("access_token")&&hash.get("type")==="recovery"));
+ if(!recoveryRequested)return false;
+ let session=(await sb.auth.getSession()).data.session;
+ let authError=null;
+ if(!session&&tokenHash){
+  const verified=await sb.auth.verifyOtp({token_hash:tokenHash,type:"recovery"});
+  session=verified.data?.session||null;authError=verified.error;
+ }else if(!session&&code){
+  const exchanged=await sb.auth.exchangeCodeForSession(code);
+  session=exchanged.data?.session||null;authError=exchanged.error;
+ }else if(!session&&hash.get("access_token")&&hash.get("refresh_token")){
+  const restored=await sb.auth.setSession({access_token:hash.get("access_token"),refresh_token:hash.get("refresh_token")});
+  session=restored.data?.session||null;authError=restored.error;
+ }
+ if(!session)session=(await sb.auth.getSession()).data.session;
+ if(session){
+  displayRecovery();
+  history.replaceState({},document.title,url.pathname+url.search.replace(/([?&])(code|token_hash)=[^&]*/g,"$1").replace(/[?&]$/,""));
+  return true;
+ }
+ const detail=authError?.message||"No valid recovery session was returned.";
+ authmsg("This password-reset link could not be verified in this browser. Request a new reset email and open the newest link in the same browser where you requested it. ("+detail+")");
+ return true;
+}
+sb.auth.onAuthStateChange((event,session)=>{
+ if(event==="PASSWORD_RECOVERY"&&session?.user){displayRecovery();return}
+ if(session?.user&&!user&&sessionStorage.getItem(activeTabKey)==="1")start(session.user);
+});
+(async()=>{
+ const isRecovery=await initializeRecovery();
+ if(isRecovery)return;
+ const x=await sb.auth.getSession();
+ if(x.data.session?.user){
+  if(sessionStorage.getItem(activeTabKey)==="1"){if(!user)start(x.data.session.user)}
+  else{await sb.auth.signOut({scope:"local"});user=null;profile=null}
+ }
+})();
 })();
